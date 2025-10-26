@@ -1,0 +1,212 @@
+"""
+Definitions of basic geometric primitives (line, rectangle, circle) with
+hit-testing and interactive editing support.
+
+Each shape:
+- implements `draw(qp)`,
+- returns a list of control points via `handles()`,
+- can move a specific control point via `move_handle(idx, to_pt)`,
+- can be translated as a whole via `translate(dx, dy)`,
+- can test if a point hits the visible outline via `hit_test_body(pt, tol)`.
+"""
+
+from __future__ import annotations
+from typing import List
+import math
+
+from PySide6.QtGui import QPainter, QPen
+from PySide6.QtCore import Qt, QPoint, QRect
+
+
+class Shape:
+    """Abstract base class for drawable and editable shapes."""
+
+    # ---------- Rendering ----------
+    def draw(self, qp: QPainter) -> None:
+        """Draw the shape using the provided QPainter."""
+        raise NotImplementedError
+
+    # ---------- Editing API ----------
+    def handles(self) -> List[QPoint]:
+        """Return a list of handle positions (control points)."""
+        raise NotImplementedError
+
+    def move_handle(self, idx: int, to_pt: QPoint) -> None:
+        """Move a given handle to a new position."""
+        raise NotImplementedError
+
+    def translate(self, dx: int, dy: int) -> None:
+        """Translate the entire shape by (dx, dy)."""
+        raise NotImplementedError
+
+    # ---------- Hit-testing ----------
+    def hit_test_handle(self, pt: QPoint, tol: int = 6) -> int:
+        """
+        Return index of the handle hit by `pt` within `tol` pixels,
+        or -1 if no handle is hit.
+        """
+        for i, h in enumerate(self.handles()):
+            if abs(h.x() - pt.x()) <= tol and abs(h.y() - pt.y()) <= tol:
+                return i
+        return -1
+
+    def hit_test_body(self, pt: QPoint, tol: int = 4) -> bool:
+        """
+        Return True if `pt` hits the visible outline/edge of the shape
+        within `tol` pixels. Used for selecting the shape when not
+        grabbing a handle.
+        """
+        raise NotImplementedError
+
+
+# ======================================================================
+# Line
+# ======================================================================
+
+class Line(Shape):
+    """Line segment defined by two endpoints."""
+
+    def __init__(self, p0: QPoint, p1: QPoint) -> None:
+        self.p0 = QPoint(p0)
+        self.p1 = QPoint(p1)
+
+    def draw(self, qp: QPainter) -> None:
+        """Render the line on the given QPainter."""
+        qp.setPen(QPen(Qt.black, 2))
+        qp.drawLine(self.p0, self.p1)
+
+    # ----- Editing -----
+    def handles(self) -> List[QPoint]:
+        return [self.p0, self.p1]
+
+    def move_handle(self, idx: int, to_pt: QPoint) -> None:
+        if idx == 0:
+            self.p0 = QPoint(to_pt)
+        elif idx == 1:
+            self.p1 = QPoint(to_pt)
+
+    def translate(self, dx: int, dy: int) -> None:
+        self.p0 += QPoint(dx, dy)
+        self.p1 += QPoint(dx, dy)
+
+    # ----- Hit-testing -----
+    def hit_test_body(self, pt: QPoint, tol: int = 4) -> bool:
+        # Distance from point to segment <= tol
+        x, y = pt.x(), pt.y()
+        x1, y1 = self.p0.x(), self.p0.y()
+        x2, y2 = self.p1.x(), self.p1.y()
+
+        # Handle a degenerate case quickly
+        if x1 == x2 and y1 == y2:
+            return abs(x - x1) <= tol and abs(y - y1) <= tol
+
+        # Project pt onto the segment
+        vx, vy = x2 - x1, y2 - y1
+        wx, wy = x - x1, y - y1
+        seg_len2 = vx * vx + vy * vy
+        t = max(0.0, min(1.0, (wx * vx + wy * vy) / seg_len2))
+        px, py = x1 + t * vx, y1 + t * vy
+        dist = math.hypot(px - x, py - y)
+        return dist <= tol
+
+
+# ======================================================================
+# Rectangle
+# ======================================================================
+
+class Rect(Shape):
+    """Axis-aligned rectangle defined by two corners p0 (x0,y0) and p1 (x1,y1)."""
+
+    def __init__(self, p0: QPoint, p1: QPoint) -> None:
+        self.p0 = QPoint(p0)
+        self.p1 = QPoint(p1)
+
+    def _rect_norm(self) -> QRect:
+        return QRect(self.p0, self.p1).normalized()
+
+    def draw(self, qp: QPainter) -> None:
+        """Render the rectangle on the given QPainter."""
+        qp.setPen(QPen(Qt.black, 2))
+        qp.drawRect(self._rect_norm())
+
+    # ----- Editing -----
+    def handles(self) -> List[QPoint]:
+        x0, y0 = self.p0.x(), self.p0.y()
+        x1, y1 = self.p1.x(), self.p1.y()
+        return [QPoint(x0, y0), QPoint(x1, y0), QPoint(x1, y1), QPoint(x0, y1)]
+
+    def move_handle(self, idx: int, to_pt: QPoint) -> None:
+        x0, y0 = self.p0.x(), self.p0.y()
+        x1, y1 = self.p1.x(), self.p1.y()
+        if idx == 0:        # move (x0, y0)
+            x0, y0 = to_pt.x(), to_pt.y()
+        elif idx == 1:      # move (x1, y0)
+            x1, y0 = to_pt.x(), to_pt.y()
+        elif idx == 2:      # move (x1, y1)
+            x1, y1 = to_pt.x(), to_pt.y()
+        elif idx == 3:      # move (x0, y1)
+            x0, y1 = to_pt.x(), to_pt.y()
+        self.p0 = QPoint(x0, y0)
+        self.p1 = QPoint(x1, y1)
+
+    def translate(self, dx: int, dy: int) -> None:
+        self.p0 += QPoint(dx, dy)
+        self.p1 += QPoint(dx, dy)
+
+    # ----- Hit-testing -----
+    def hit_test_body(self, pt: QPoint, tol: int = 4) -> bool:
+        r = self._rect_norm().adjusted(-tol, -tol, tol, tol)  # expand for tolerance
+        if not r.contains(pt):
+            return False
+        # Close to any edge counts as a hit
+        r_in = self._rect_norm().adjusted(tol, tol, -tol, -tol)
+        return not r_in.contains(pt)
+
+
+# ======================================================================
+# Circle
+# ======================================================================
+
+class Circle(Shape):
+    """Circle defined by its center and a point on its perimeter."""
+
+    def __init__(self, center: QPoint, edge: QPoint) -> None:
+        self.center = QPoint(center)
+        self.edge = QPoint(edge)
+
+    def _radius(self) -> int:
+        dx = self.edge.x() - self.center.x()
+        dy = self.edge.y() - self.center.y()
+        return int(round(math.hypot(dx, dy)))
+
+    def draw(self, qp: QPainter) -> None:
+        """Render the circle on the given QPainter."""
+        qp.setPen(QPen(Qt.black, 2))
+        r = self._radius()
+        qp.drawEllipse(self.center, r, r)
+
+    # ----- Editing -----
+    def handles(self) -> List[QPoint]:
+        # Two handles: 0=center, 1=point on circumference
+        return [self.center, self.edge]
+
+    def move_handle(self, idx: int, to_pt: QPoint) -> None:
+        if idx == 0:
+            # Moving the center keeps radius: shift both points by delta
+            delta = to_pt - self.center
+            self.center = QPoint(to_pt)
+            self.edge += delta
+        elif idx == 1:
+            # Moving the edge changes radius
+            self.edge = QPoint(to_pt)
+
+    def translate(self, dx: int, dy: int) -> None:
+        delta = QPoint(dx, dy)
+        self.center += delta
+        self.edge += delta
+
+    # ----- Hit-testing -----
+    def hit_test_body(self, pt: QPoint, tol: int = 4) -> bool:
+        r = self._radius()
+        d = math.hypot(pt.x() - self.center.x(), pt.y() - self.center.y())
+        return abs(d - r) <= tol
