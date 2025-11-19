@@ -1,7 +1,7 @@
 import numpy as np
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 
-from .common_3d import Base3DPanel, Base3DRenderer
+from .common_3d import Base3DPanel, Base3DRenderer, lerp
 
 
 class CubeRenderer(Base3DRenderer):
@@ -114,9 +114,6 @@ class CubeRenderer(Base3DRenderer):
     def _draw_slice(self, qp: QPainter, rot_mat: np.ndarray, scale: float, cx: float, cy: float):
         """Calculates and draws the interpolated square slice at position t."""
         t = self.slice_t
-
-        def lerp(a, b, t):
-            return a + (b - a) * t
 
         # Calculate the 4 corners of the slice plane via linear interpolation
         # moving from the back face to the front face

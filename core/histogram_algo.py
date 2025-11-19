@@ -28,7 +28,8 @@ def histogram_stretching(img_array):
         else:
             res = (band.astype(np.float32) - min_val) * (255.0 / (max_val - min_val))
 
-        res = np.clip(res, 0, 255).astype(np.uint8)
+        res = np.clip(res, 0, 255)
+        res = (res + 0.5).astype(np.uint8)
 
         if channels > 1:
             out[:, :, c] = res
@@ -67,6 +68,9 @@ def histogram_equalization(img_array):
 
 
 def _get_gray_2d(img_array):
+    if len(img_array.shape) == 2:
+        return img_array
+
     gray_3ch = to_grayscale(img_array)
     if len(gray_3ch.shape) == 3:
         return gray_3ch[:, :, 0]

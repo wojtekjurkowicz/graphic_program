@@ -12,6 +12,11 @@ from PySide6.QtGui import QPainter
 from PySide6.QtWidgets import QCheckBox, QGroupBox, QPushButton, QSlider, QVBoxLayout, QWidget
 
 
+def lerp(a, b, t):
+    """Linear interpolation between a and b by parameter t."""
+    return a + (b - a) * t
+
+
 class Base3DRenderer:
     """
     Abstract base class for 3D renderers.

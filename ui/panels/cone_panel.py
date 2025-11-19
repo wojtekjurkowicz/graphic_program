@@ -3,11 +3,7 @@ import math
 import numpy as np
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
 
-from .common_3d import Base3DPanel, Base3DRenderer
-
-
-def lerp(a, b, t):
-    return a + (b - a) * t
+from .common_3d import Base3DPanel, Base3DRenderer, lerp
 
 
 class ConeRenderer(Base3DRenderer):
