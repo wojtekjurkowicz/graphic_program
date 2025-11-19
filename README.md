@@ -71,8 +71,8 @@ A comprehensive GUI application for Computer Graphics tasks, built with Python, 
     ```
 4. (Optional) Setup Pre-commit hooks for development:
     ```bash
-        pip install pre-commit
-        pre-commit install
+    pip install pre-commit
+    pre-commit install
     ```
 
 ## Usage
