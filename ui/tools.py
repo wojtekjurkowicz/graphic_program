@@ -5,14 +5,18 @@ Includes:
 - SelectTool (handles, body-drag, marquee selection),
 - LineTool, RectTool, CircleTool (with dashed preview overlay).
 """
+
 from enum import Enum, auto
+
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QPainter, QPen
-from PySide6.QtCore import Qt, QPoint
-from core.primitives import Line, Rect, Circle
+
+from core.primitives import Circle, Line, Rect
 
 
 class ToolKind(Enum):
     """Enumeration of available tools."""
+
     SELECT = auto()
     LINE = auto()
     RECT = auto()
@@ -32,15 +36,23 @@ class BaseTool:
         self.p0 = None  # Start point
         self.p1 = None  # End point / second reference point
 
-    def on_mouse_press(self, e): pass
-    def on_mouse_move(self, e): pass
-    def on_mouse_release(self, e): pass
-    def draw_overlay(self, qp: QPainter): pass
+    def on_mouse_press(self, e):
+        pass
+
+    def on_mouse_move(self, e):
+        pass
+
+    def on_mouse_release(self, e):
+        pass
+
+    def draw_overlay(self, qp: QPainter):
+        pass
 
 
 # ======================================================================
 # Selection / Editing Tool
 # ======================================================================
+
 
 class SelectTool(BaseTool):
     """
@@ -143,15 +155,16 @@ class SelectTool(BaseTool):
             # finalize marquee selection - pick topmost shape intersecting the rect
             r = self._normalized_rect(self.marquee_p0, self.marquee_p1)
             picked = []
+
             def _line_rect_intersects(p0: QPoint, p1: QPoint, rect):
                 if rect.contains(p0) or rect.contains(p1):
                     return True
 
                 edges = [
-                    (rect.topLeft(),     rect.topRight()),
-                    (rect.topRight(),    rect.bottomRight()),
+                    (rect.topLeft(), rect.topRight()),
+                    (rect.topRight(), rect.bottomRight()),
                     (rect.bottomRight(), rect.bottomLeft()),
-                    (rect.bottomLeft(),  rect.topLeft()),
+                    (rect.bottomLeft(), rect.topLeft()),
                 ]
 
                 def ccw(a, b, c):
@@ -190,12 +203,14 @@ class SelectTool(BaseTool):
     @staticmethod
     def _normalized_rect(p0, p1):
         from PySide6.QtCore import QRect
+
         return QRect(p0, p1).normalized()
 
 
 # ======================================================================
 # Drawing Tools
 # ======================================================================
+
 
 class LineTool(BaseTool):
     """Interactive tool for drawing straight lines."""
@@ -239,7 +254,6 @@ class RectTool(BaseTool):
 
     def draw_overlay(self, qp: QPainter):
         if self.p0 and self.p1:
-            from .canvas import Canvas  # for type only, avoids circular import
             qp.setPen(dashed_pen())
             r = self.c._rect_from_points(self.p0, self.p1)
             qp.drawRect(r)
@@ -267,5 +281,5 @@ class CircleTool(BaseTool):
             qp.setPen(dashed_pen())
             dx = self.p1.x() - self.p0.x()
             dy = self.p1.y() - self.p0.y()
-            r = int((dx*dx + dy*dy) ** 0.5)
+            r = int((dx * dx + dy * dy) ** 0.5)
             qp.drawEllipse(self.p0, r, r)

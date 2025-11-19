@@ -4,7 +4,9 @@ Initializes the Qt application and displays the main window.
 """
 
 import sys
+
 from PySide6.QtWidgets import QApplication
+
 from ui.main_window import MainWindow
 
 

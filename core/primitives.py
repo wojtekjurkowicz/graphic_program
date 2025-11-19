@@ -11,11 +11,108 @@ Each shape:
 """
 
 from __future__ import annotations
-from typing import List
-import math
 
+import math
+from typing import List
+
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtGui import QPainter, QPen
-from PySide6.QtCore import Qt, QPoint, QRect
+
+
+def _plot_line_bresenham(qp: QPainter, p0: QPoint, p1: QPoint):
+    """
+    Plots a line using Bresenham's integer algorithm (all slopes).
+    This version handles all octants and directions without branching.
+    """
+    x1, y1 = p0.x(), p0.y()
+    x2, y2 = p1.x(), p1.y()
+
+    # Calculate deltas and determine step directions
+    dx = abs(x2 - x1)
+    dy = -abs(y2 - y1)  # Use negative dy for a simplified error check
+    sx = 1 if x1 < x2 else -1  # Step direction for x
+    sy = 1 if y1 < y2 else -1  # for y
+
+    # err is the decision parameter.
+    # It tracks the error from the true line.
+    err = dx + dy
+
+    points = []
+    while True:
+        points.append(QPoint(x1, y1))  # Plot the current point
+
+        # Stop condition: end point
+        if x1 == x2 and y1 == y2:
+            break
+
+        # e2 is used for integer-only comparisons
+        e2 = 2 * err
+
+        # Check if it's time to step in the x-direction
+        if e2 >= dy:
+            err += dy  # Update error term
+            x1 += sx  # Step x
+
+        # Check if it's time to step in the y-direction
+        if e2 <= dx:
+            err += dx
+            y1 += sy
+
+    # Draw all collected points at once for better performance
+    qp.drawPoints(points)
+
+
+def _plot_circle_midpoint(qp: QPainter, center: QPoint, r: int):
+    """
+    Plots a circle using the Midpoint Circle Algorithm (also known as
+    Bresenham's circle algorithm).
+    """
+    if r <= 0:
+        return
+
+    cx, cy = center.x(), center.y()
+
+    # Initial point: starting at (r, 0) on the x-axis
+    x = r
+    y = 0
+
+    # Decision parameter
+    p = 1 - r
+
+    points = []
+
+    def plot_octants(cx, cy, x, y):
+        """Helper to plot a point in all 8 octants using symmetry."""
+        points.append(QPoint(cx + x, cy + y))  # 1
+        points.append(QPoint(cx - x, cy + y))  # 4
+        points.append(QPoint(cx + x, cy - y))  # 8
+        points.append(QPoint(cx - x, cy - y))  # 5
+        # Avoid plotting duplicates if x == y (on the 45-degree line)
+        if x != y:
+            points.append(QPoint(cx + y, cy + x))  # 2
+            points.append(QPoint(cx - y, cy + x))  # 3
+            points.append(QPoint(cx + y, cy - x))  # 7
+            points.append(QPoint(cx - y, cy - x))  # 6
+
+    # Plot the initial point and its symmetric partners
+    plot_octants(cx, cy, x, y)
+
+    # Iterate only through the first octant
+    while x > y:
+        y += 1
+        if p <= 0:
+            p = p + 2 * y + 1
+        else:
+            x -= 1
+            p = p + 2 * y - 2 * x + 1
+
+        if x < y:
+            break
+
+        # Plot the newly calculated point and its 7 symmetric partners
+        plot_octants(cx, cy, x, y)
+
+    qp.drawPoints(points)
 
 
 class Shape:
@@ -63,6 +160,7 @@ class Shape:
 # Line
 # ======================================================================
 
+
 class Line(Shape):
     """Line segment defined by two endpoints."""
 
@@ -73,7 +171,7 @@ class Line(Shape):
     def draw(self, qp: QPainter) -> None:
         """Render the line on the given QPainter."""
         qp.setPen(QPen(Qt.black, 2))
-        qp.drawLine(self.p0, self.p1)
+        _plot_line_bresenham(qp, self.p0, self.p1)
 
     # ----- Editing -----
     def handles(self) -> List[QPoint]:
@@ -103,7 +201,11 @@ class Line(Shape):
         # Project pt onto the segment
         vx, vy = x2 - x1, y2 - y1
         wx, wy = x - x1, y - y1
+
         seg_len2 = vx * vx + vy * vy
+        if seg_len2 == 0:
+            return abs(x - x1) <= tol and abs(y - y1) <= tol
+
         t = max(0.0, min(1.0, (wx * vx + wy * vy) / seg_len2))
         px, py = x1 + t * vx, y1 + t * vy
         dist = math.hypot(px - x, py - y)
@@ -113,6 +215,7 @@ class Line(Shape):
 # ======================================================================
 # Rectangle
 # ======================================================================
+
 
 class Rect(Shape):
     """Axis-aligned rectangle defined by two corners p0 (x0,y0) and p1 (x1,y1)."""
@@ -127,7 +230,16 @@ class Rect(Shape):
     def draw(self, qp: QPainter) -> None:
         """Render the rectangle on the given QPainter."""
         qp.setPen(QPen(Qt.black, 2))
-        qp.drawRect(self._rect_norm())
+        r = self._rect_norm()
+        p0 = r.topLeft()
+        p1 = r.topRight()
+        p2 = r.bottomRight()
+        p3 = r.bottomLeft()
+
+        _plot_line_bresenham(qp, p0, p1)
+        _plot_line_bresenham(qp, p1, p2)
+        _plot_line_bresenham(qp, p2, p3)
+        _plot_line_bresenham(qp, p3, p0)
 
     # ----- Editing -----
     def handles(self) -> List[QPoint]:
@@ -138,13 +250,13 @@ class Rect(Shape):
     def move_handle(self, idx: int, to_pt: QPoint) -> None:
         x0, y0 = self.p0.x(), self.p0.y()
         x1, y1 = self.p1.x(), self.p1.y()
-        if idx == 0:        # move (x0, y0)
+        if idx == 0:  # move (x0, y0)
             x0, y0 = to_pt.x(), to_pt.y()
-        elif idx == 1:      # move (x1, y0)
+        elif idx == 1:  # move (x1, y0)
             x1, y0 = to_pt.x(), to_pt.y()
-        elif idx == 2:      # move (x1, y1)
+        elif idx == 2:  # move (x1, y1)
             x1, y1 = to_pt.x(), to_pt.y()
-        elif idx == 3:      # move (x0, y1)
+        elif idx == 3:  # move (x0, y1)
             x0, y1 = to_pt.x(), to_pt.y()
         self.p0 = QPoint(x0, y0)
         self.p1 = QPoint(x1, y1)
@@ -167,6 +279,7 @@ class Rect(Shape):
 # Circle
 # ======================================================================
 
+
 class Circle(Shape):
     """Circle defined by its center and a point on its perimeter."""
 
@@ -183,7 +296,7 @@ class Circle(Shape):
         """Render the circle on the given QPainter."""
         qp.setPen(QPen(Qt.black, 2))
         r = self._radius()
-        qp.drawEllipse(self.center, r, r)
+        _plot_circle_midpoint(qp, self.center, r)
 
     # ----- Editing -----
     def handles(self) -> List[QPoint]:
