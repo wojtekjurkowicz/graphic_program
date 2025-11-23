@@ -323,3 +323,86 @@ class Circle(Shape):
         r = self._radius()
         d = math.hypot(pt.x() - self.center.x(), pt.y() - self.center.y())
         return abs(d - r) <= tol
+
+
+class Bezier(Shape):
+    def __init__(self, points: List[QPoint]) -> None:
+        self.points = [QPoint(p) for p in points]
+
+    # Rysowanie krzywej Beziera o dowolnym stopniu
+    def draw(self, qp: QPainter) -> None:
+        if not self.points:
+            return
+
+        qp.setPen(QPen(Qt.gray, 1, Qt.DashLine))
+        for i in range(len(self.points) - 1):
+            _plot_line_bresenham(qp, self.points[i], self.points[i + 1])
+
+        qp.setPen(QPen(Qt.black, 2))
+
+        n = len(self.points) - 1
+        if n < 1:
+            if len(self.points) == 1:
+                qp.drawPoint(self.points[0])
+            return
+
+        steps = 100
+
+        def bernstein(i, n, t):
+            binom = math.factorial(n) // (math.factorial(i) * math.factorial(n - i))
+            return binom * (t**i) * ((1 - t) ** (n - i))
+
+        prev_p = self.points[0]
+
+        # Przy modyfikacji zmiany są na bieżąco rysowane
+        for s in range(1, steps + 1):
+            t = s / steps
+            x, y = 0.0, 0.0
+
+            for i, p in enumerate(self.points):
+                b = bernstein(i, n, t)
+                x += p.x() * b
+                y += p.y() * b
+
+            curr_p = QPoint(int(x), int(y))
+
+            _plot_line_bresenham(qp, prev_p, curr_p)
+
+            prev_p = curr_p
+
+    # Modyfikacja punktów charakterystycznych za pomocą myszy
+    def handles(self) -> List[QPoint]:
+        return self.points
+
+    def move_handle(self, idx: int, to_pt: QPoint) -> None:
+        if 0 <= idx < len(self.points):
+            self.points[idx] = QPoint(to_pt)
+
+    def translate(self, dx: int, dy: int) -> None:
+        delta = QPoint(dx, dy)
+        for i in range(len(self.points)):
+            self.points[i] += delta
+
+    def hit_test_body(self, pt: QPoint, tol: int = 4) -> bool:
+        for i in range(len(self.points) - 1):
+            p1 = self.points[i]
+            p2 = self.points[i + 1]
+
+            x, y = pt.x(), pt.y()
+            x1, y1 = p1.x(), p1.y()
+            x2, y2 = p2.x(), p2.y()
+
+            vx, vy = x2 - x1, y2 - y1
+            wx, wy = x - x1, y - y1
+            seg_len2 = vx * vx + vy * vy
+
+            if seg_len2 == 0:
+                dist = math.hypot(x - x1, y - y1)
+            else:
+                t = max(0.0, min(1.0, (wx * vx + wy * vy) / seg_len2))
+                px, py = x1 + t * vx, y1 + t * vy
+                dist = math.hypot(px - x, py - y)
+
+            if dist <= tol:
+                return True
+        return False

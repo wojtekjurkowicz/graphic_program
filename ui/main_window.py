@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.image_loader import load_image
+from ui.panels.bezier_panel import BezierPanel
 from ui.panels.color_panel import ColorPanel
 from ui.panels.cone_panel import ConePanel
 from ui.panels.cube_panel import CubePanel
@@ -60,11 +61,13 @@ class MainWindow(QMainWindow):
 
         self._create_image_processing_dock()
         self._create_histogram_dock()
+        self._create_bezier_dock()
 
         self._create_file_menu()
 
         # Group docks into tabs for better space management
         self.tabifyDockWidget(self.primitive_dock, self.color_dock)
+        self.tabifyDockWidget(self.primitive_dock, self.bezier_dock)
         self.tabifyDockWidget(self.color_dock, self.cube_dock)
         self.tabifyDockWidget(self.cube_dock, self.cone_dock)
         self.tabifyDockWidget(self.img_proc_dock, self.hist_dock)
@@ -162,6 +165,16 @@ class MainWindow(QMainWindow):
 
         self.hist_panel = HistogramPanel(self.canvas, self)
         self.hist_dock.setWidget(self.hist_panel)
+
+        self.addDockWidget(Qt.RightDockWidgetArea, self.hist_dock)
+
+    def _create_bezier_dock(self) -> None:
+        self.bezier_dock = QDockWidget("Bezier Curve", self)
+        self.bezier_dock.setAllowedAreas(Qt.LeftDockWidgetArea | Qt.RightDockWidgetArea)
+        self.bezier_dock.setObjectName("Dock_Bezier")
+
+        self.bezier_panel = BezierPanel(self.canvas, self)
+        self.bezier_dock.setWidget(self.bezier_panel)
 
         self.addDockWidget(Qt.RightDockWidgetArea, self.hist_dock)
 

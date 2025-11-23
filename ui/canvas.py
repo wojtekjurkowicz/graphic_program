@@ -18,7 +18,7 @@ from PySide6.QtGui import QColor, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 from .panels.common_3d import Base3DRenderer
-from .tools import CircleTool, LineTool, RectTool, SelectTool, ToolKind
+from .tools import BezierTool, CircleTool, LineTool, RectTool, SelectTool, ToolKind
 
 HANDLE_SIZE = 6  # Square handle side length (in pixels)
 
@@ -31,6 +31,7 @@ class CanvasMode(Enum):
     RASTER_DRAWING = auto()
     CUBE_DRAWING = auto()
     CONE_DRAWING = auto()
+    BEZIER_DRAWING = auto()
 
 
 class Canvas(QWidget):
@@ -90,7 +91,7 @@ class Canvas(QWidget):
 
         self.update()
 
-    def set_tool(self, kind: ToolKind) -> None:
+    def set_tool(self, kind: ToolKind, **kwargs) -> None:
         """Switch to the selected drawing tool."""
         if self.is_raster_mode and kind != ToolKind.SELECT:
             kind = ToolKind.SELECT
@@ -98,12 +99,18 @@ class Canvas(QWidget):
         self.mode = CanvasMode.SELECTION
 
         self.tool_kind = kind
-        self.tool = {
-            ToolKind.SELECT: SelectTool(self),
-            ToolKind.LINE: LineTool(self),
-            ToolKind.RECT: RectTool(self),
-            ToolKind.CIRCLE: CircleTool(self),
-        }[kind]
+        if kind == ToolKind.SELECT:
+            self.tool = SelectTool(self)
+        elif kind == ToolKind.LINE:
+            self.tool = LineTool(self)
+        elif kind == ToolKind.RECT:
+            self.tool = RectTool(self)
+        elif kind == ToolKind.CIRCLE:
+            self.tool = CircleTool(self)
+        elif kind == ToolKind.BEZIER:
+            self.tool = BezierTool(self)
+            if "degree" in kwargs:
+                self.tool.set_degree(kwargs["degree"])
 
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()

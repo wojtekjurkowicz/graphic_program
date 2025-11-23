@@ -11,7 +11,7 @@ from enum import Enum, auto
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QPainter, QPen
 
-from core.primitives import Circle, Line, Rect
+from core.primitives import Bezier, Circle, Line, Rect
 
 
 class ToolKind(Enum):
@@ -21,6 +21,7 @@ class ToolKind(Enum):
     LINE = auto()
     RECT = auto()
     CIRCLE = auto()
+    BEZIER = auto()
 
 
 def dashed_pen() -> QPen:
@@ -283,3 +284,47 @@ class CircleTool(BaseTool):
             dy = self.p1.y() - self.p0.y()
             r = int((dx * dx + dy * dy) ** 0.5)
             qp.drawEllipse(self.p0, r, r)
+
+
+class BezierTool(BaseTool):
+    def __init__(self, canvas):
+        super().__init__(canvas)
+        self.degree = 3
+        self.collected_points = []
+
+    # Stopień podany przez użytkownika
+    def set_degree(self, n: int):
+        self.degree = n
+        self.collected_points = []
+
+    def on_mouse_press(self, e):
+        # Podawanie punktów za pomocą myszy
+        pt = e.position().toPoint()
+        self.collected_points.append(pt)
+
+        required_points = self.degree + 1
+
+        if len(self.collected_points) == required_points:
+            self.c.add_shape(Bezier(self.collected_points))
+            self.collected_points = []
+
+        self.c.update()
+
+    def on_mouse_move(self, e):
+        self.c.update()
+
+    def on_mouse_release(self, e):
+        pass
+
+    def draw_overlay(self, qp: QPainter):
+        if not self.collected_points:
+            return
+
+        qp.setPen(dashed_pen())
+
+        for pt in self.collected_points:
+            qp.drawEllipse(pt, 3, 3)
+
+        if len(self.collected_points) > 1:
+            for i in range(len(self.collected_points) - 1):
+                qp.drawLine(self.collected_points[i], self.collected_points[i + 1])
